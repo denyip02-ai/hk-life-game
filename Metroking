@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>地鐵喎：香港人生 GTA 寫實版 3.0</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body { overflow: hidden; background: #050814; font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif; color: #fff; }
+    #game-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+
+    /* HUD */
+    #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+    .glass { background: rgba(10, 15, 28, 0.78); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; }
+    #top-left { position: absolute; top: 12px; left: 12px; padding: 10px 14px; min-width: 195px; }
+    #top-right { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: auto; }
+    .stat-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin: 3px 0; }
+    .money { color: #4ade80; font-weight: 800; font-size: 17px; }
+    .wanted { color: #facc15; letter-spacing: 2px; font-size: 14px; }
+    .bar-bg { width: 100%; height: 6px; background: rgba(255,255,255,0.15); border-radius: 4px; overflow: hidden; margin-top: 2px; }
+    .bar-fill { height: 100%; transition: width 0.2s; }
+    #hp-fill { background: #22c55e; width: 100%; }
+    #stress-fill { background: #38bdf8; width: 20%; }
+
+    #radar-wrap { width: 112px; height: 112px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(56,189,248,0.6); background: rgba(6,10,20,0.85); position: relative; }
+    #radar { width: 100%; height: 100%; display: block; }
+    .top-btns { display: flex; gap: 6px; }
+    .mini-btn { padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); background: rgba(15,23,42,0.85); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+
+    #zone-banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 6px 16px; font-size: 13px; font-weight: 700; color: #f8fafc; white-space: nowrap; }
+    #mission-banner { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-size: 12px; font-weight: 700; color: #38bdf8; display: none; white-space: nowrap; }
+    #prompt-box { position: absolute; bottom: 138px; left: 50%; transform: translateX(-50%); padding: 9px 18px; font-size: 14px; font-weight: 700; color: #fde047; display: none; white-space: nowrap; }
+    #toast { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); padding: 10px 16px; font-size: 13px; font-weight: 600; display: none; text-align: center; max-width: 88vw; }
+
+    /* Controls */
+    #joystick-zone { position: absolute; bottom: 22px; left: 22px; width: 112px; height: 112px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.22); pointer-events: auto; touch-action: none; }
+    #joystick-knob { position: absolute; top: 36px; left: 36px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.48); }
+    #action-btns { position: absolute; bottom: 22px; right: 18px; display: flex; flex-direction: column; gap: 9px; pointer-events: auto; }
+    .btn-row { display: flex; gap: 8px; justify-content: flex-end; }
+    .act-btn { padding: 11px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.22); background: rgba(15,23,42,0.85); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .act-btn:active { transform: scale(0.95); }
+    .btn-red { background: rgba(220,38,38,0.88); }
+    .btn-gold { background: rgba(202,138,4,0.9); }
+    .btn-blue { background: rgba(37,99,235,0.88); }
+
+    /* Modals & Overlays */
+    .overlay { position: fixed; inset: 0; background: rgba(5, 8, 18, 0.84); backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+    .card { width: 100%; max-width: 440px; padding: 22px; border-radius: 20px; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 20px 50px rgba(0,0,0,0.65); }
+    .card h1 { font-size: 22px; margin-bottom: 6px; background: linear-gradient(90deg, #38bdf8, #f472b6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .card p { font-size: 13px; color: #cbd5e1; line-height: 1.55; margin-bottom: 14px; white-space: pre-line; }
+    .npc-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .npc-avatar { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, #1e293b, #334155); border: 2px solid #38bdf8; display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0; }
+    .job-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 16px; }
+    .job-opt { padding: 11px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); background: rgba(30,41,59,0.72); cursor: pointer; text-align: left; color: #fff; font-size: 13px; }
+    .job-opt.active { border-color: #38bdf8; background: rgba(56,189,248,0.22); }
+    .primary-btn { width: 100%; padding: 13px; border: none; border-radius: 12px; background: linear-gradient(90deg, #2563eb, #db2777); color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; }
+    .choice-btn { width: 100%; padding: 11px 14px; margin-top: 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.18); background: rgba(30,41,59,0.92); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; text-align: left; }
+    .choice-btn:hover { background: rgba(51,65,85,0.95); }
+
+    /* MTR Mode */
+    #mtr-ui { position: fixed; inset: 0; pointer-events: none; display: none; }
+    #mtr-panel { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 14px 18px; display: flex; align-items: center; gap: 12px; pointer-events: auto; flex-wrap: wrap; justify-content: center; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- 1. 登入畫面 -->
+  <div id="start-screen" class="overlay">
+    <div class="card">
+      <h1>地鐵喎：香港人生 GTA 3.0</h1>
+      <p>旺角彌敦道霓虹夜景、真實槍聲與香港警車響號、10 位廣東話路人互動、4 大寫實職業任務，以及買槍打劫同赤柱坐監留案底後果。</p>
+      <div class="job-grid">
+        <button class="job-opt active" data-job="mtr">🚇 <b>港鐵車長</b> — 月薪 $30,000（可落隧道揸港鐵）</button>
+        <button class="job-opt" data-job="taxi">🚕 <b>紅的司機</b> — 月薪 $26,000（揸紅的接客賺貼士）</button>
+        <button class="job-opt" data-job="delivery">🛵 <b>外賣步兵</b> — 月薪 $18,000（旺角冰室限時送外賣）</button>
+        <button class="job-opt" data-job="clerk">🏪 <b>7-11 店員</b> — 月薪 $16,500（收銀計數賺時薪）</button>
+      </div>
+      <button id="start-btn" class="primary-btn">進入香港人生（開啟音效）</button>
+    </div>
+  </div>
+
+  <!-- 2. 主畫面 HUD -->
+  <div id="hud">
+    <div id="top-left" class="glass">
+      <div class="stat-row"><span id="hud-job">🚇 港鐵車長</span><span id="hud-month">第 1 個月</span></div>
+      <div class="stat-row"><span class="money" id="hud-money">$15,000</span><span id="hud-weapon">✊ 徒手</span></div>
+      <div class="stat-row"><span>血量</span><span id="hud-record" style="color:#f87171;">清白</span></div>
+      <div class="bar-bg"><div id="hp-fill" class="bar-fill"></div></div>
+      <div class="stat-row" style="margin-top:4px;"><span>壓力</span><span class="wanted" id="hud-wanted"></span></div>
+      <div class="bar-bg"><div id="stress-fill" class="bar-fill"></div></div>
+    </div>
+
+    <div id="zone-banner" class="glass">📍 旺角彌敦道</div>
+    <div id="mission-banner" class="glass"></div>
+
+    <div id="top-right">
+      <div id="radar-wrap"><canvas id="radar" width="112" height="112"></canvas></div>
+      <div class="top-btns">
+        <button class="mini-btn" id="btn-mute">🔊 音效</button>
+        <button class="mini-btn" id="btn-next-month">📅 過下個月</button>
+      </div>
+    </div>
+
+    <div id="prompt-box" class="glass">按 [E] 互動</div>
+    <div id="toast" class="glass"></div>
+
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+    <div id="action-btns">
+      <div class="btn-row">
+        <button class="act-btn btn-gold" id="btn-interact">💬 傾偈 / 互動 (E)</button>
+        <button class="act-btn btn-blue" id="btn-car">🚕 上/落車 (F)</button>
+      </div>
+      <div class="btn-row">
+        <button class="act-btn btn-red" id="btn-attack">🔫 攻擊 / 開槍 (Space)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 港鐵駕駛介面 -->
+  <div id="mtr-ui">
+    <div id="mtr-panel" class="glass">
+      <div>
+        <div style="font-size:11px;color:#94a3b8;">港鐵觀塘線 — 距離下站</div>
+        <div id="mtr-dist" style="font-size:19px;font-weight:800;color:#38bdf8;">300 m</div>
+      </div>
+      <div>
+        <div style="font-size:11px;color:#94a3b8;">時速</div>
+        <div id="mtr-speed" style="font-size:19px;font-weight:800;">0 km/h</div>
+      </div>
+      <button class="act-btn btn-blue" id="mtr-accel">加速 (W)</button>
+      <button class="act-btn btn-red" id="mtr-brake">煞車 (S)</button>
+      <button class="act-btn" id="mtr-exit">收車出站</button>
+    </div>
+  </div>
+
+  <!-- 4. 對話／事件／舖頭彈窗 -->
+  <div id="modal" class="overlay" style="display:none;">
+    <div class="card">
+      <div id="modal-npc" class="npc-header" style="display:none;">
+        <div id="modal-avatar" class="npc-avatar">🧑</div>
+        <div>
+          <h1 id="modal-npc-name" style="margin-bottom:2px;">路人</h1>
+          <div id="modal-npc-role" style="font-size:12px;color:#94a3b8;">旺角街坊</div>
+        </div>
+      </div>
+      <h1 id="modal-title">標題</h1>
+      <p id="modal-desc">內容</p>
+      <div id="modal-choices"></div>
+    </div>
+  </div>
+
+<script>
+/* =========================================================
+   模組 1：Web Audio API 真實音效系統 (AudioSys)
+   ========================================================= */
+const AudioSys = {
+  ctx: null,
+  muted: false,
+  sirenTimer: 0,
+  sirenHi: true,
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+    }
+    if (this.ctx.state === "suspended") this.ctx.resume();
+  },
+  playGunshot(type = "pistol") {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dur = type === "shotgun" ? 0.42 : 0.24;
+    // 白噪音爆發 + 街道回音濾波
+    const bufSize = this.ctx.sampleRate * dur;
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * (type === "shotgun" ? 0.11 : 0.05)));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(type === "shotgun" ? 1100 : 1800, now);
+    filter.frequency.exponentialRampToValueAtTime(180, now + dur);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(type === "shotgun" ? 1.0 : 0.75, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+
+    noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+    noise.start(now);
+
+    // 低頻撞擊感
+    const osc = this.ctx.createOscillator();
+    const oGain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(type === "shotgun" ? 130 : 190, now);
+    osc.frequency.exponentialRampToValueAtTime(35, now + 0.14);
+    oGain.gain.setValueAtTime(0.6, now);
+    oGain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+    osc.connect(oGain); oGain.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.15);
+  },
+  playPunch() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(40, now + 0.1);
+    gain.gain.setValueAtTime(0.5, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.11);
+  },
+  playCoin() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [987, 1318].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+      gain.gain.setValueAtTime(0.22, now + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.08 + 0.2);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now + idx * 0.08); osc.stop(now + idx * 0.08 + 0.22);
+    });
+  },
+  playHorn() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [340, 425].forEach(f => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(f, now);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.26);
+    });
+  },
+  playMTRBeep() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.22, 0.44].forEach(t => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.frequency.setValueAtTime(880, now + t);
+      gain.gain.setValueAtTime(0.18, now + t);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + t + 0.14);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now + t); osc.stop(now + t + 0.15);
+    });
+  },
+  tickSiren(dt, active) {
+    if (!active || this.muted || !this.ctx) return;
+    this.sirenTimer -= dt;
+    if (this.sirenTimer <= 0) {
+      this.sirenTimer = 0.48;
+      this.sirenHi = !this.sirenHi;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(this.sirenHi ? 780 : 620, now);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.46);
+    }
+  }
+};
+
+/* =========================================================
+   模組 2：人生與職業系統 (LifeSystem)
+   ========================================================= */
+const GameConfig = {
+  rent: 8500,
+  jobs: {
+    mtr: { name: "🚇 港鐵車長", salary: 30000 },
+    taxi: { name: "🚕 紅的司機", salary: 26000 },
+    delivery: { name: "🛵 外賣步兵", salary: 18000 },
+    clerk: { name: "🏪 7-11 店員", salary: 16500 }
+  }
+};
+
+const Life = {
+  jobKey: "mtr",
+  money: 15000,
+  month: 1,
+  hp: 100,
+  stress: 20,
+  wanted: 0,
+  kills: 0,
+  criminalRecord: 0,
+  weapon: "fists", // fists | bat | pistol | shotgun
+  ammo: 0,
+  inCar: false,
+  mode: "street", // street | mtr | prison
+  activeMission: null,
+  updateHUD() {
+    document.getElementById("hud-job").textContent = GameConfig.jobs[this.jobKey].name;
+    document.getElementById("hud-month").textContent = `第 ${this.month} 個月`;
+    document.getElementById("hud-money").textContent = `$${this.money.toLocaleString()}`;
+    document.getElementById("hud-money").style.color = this.money < 0 ? "#f87171" : "#4ade80";
+    const wMap = { fists: "✊ 徒手", bat: "🏏 棒球棍", pistol: `🔫 手槍 (${this.ammo})`, shotgun: `💥 散彈槍 (${this.ammo})` };
+    document.getElementById("hud-weapon").textContent = wMap[this.weapon];
+    document.getElementById("hud-record").textContent = this.criminalRecord > 0 ? `案底 x${this.criminalRecord}` : "清白";
+    document.getElementById("hp-fill").style.width = `${Math.max(0, this.hp)}%`;
+    document.getElementById("stress-fill").style.width = `${Math.min(100, this.stress)}%`;
+    document.getElementById("hud-wanted").textContent = "★".repeat(Math.min(5, Math.floor(this.wanted)));
+    const mb = document.getElementById("mission-banner");
+    if (this.activeMission) { mb.textContent = `📌 任務：${this.activeMission.desc}`; mb.style.display = "block"; }
+    else mb.style.display = "none";
+    updatePlayerWeaponMesh();
+  },
+  nextMonth() {
+    this.month++;
+    const base = GameConfig.jobs[this.jobKey].salary;
+    const net = Math.round(base * Math.max(0.4, 1 - this.criminalRecord * 0.2));
+    this.money += net - GameConfig.rent;
+    AudioSys.playCoin();
+    this.updateHUD();
+    openModal(
+      `📅 第 ${this.month} 個月結算`,
+      `正職出糧：+$${net.toLocaleString()}（案底扣減後）\n旺角劏房租金：-$${GameConfig.rent.toLocaleString()}\n\n業主通知下個月冷氣要自己搵師傅洗，你點處理？`,
+      [
+        { text: "自己買洗冷氣噴霧搞掂（-$150，壓力 +5）", fn: () => { Life.money -= 150; Life.stress = Math.min(100, Life.stress + 5); } },
+        { text: "搵師傅上門洗（-$800，壓力 -10）", fn: () => { Life.money -= 800; Life.stress = Math.max(0, Life.stress - 10); } }
+      ]
+    );
+  }
+};
+
+/* =========================================================
+   模組 3：Three.js 場景、霓虹招牌與精緻 3D 人物
+   ========================================================= */
+const canvas = document.getElementById("game-canvas");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070b18);
+scene.fog = new THREE.FogExp2(0x070b18, 0.011);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+scene.add(new THREE.AmbientLight(0x8fa8d6, 0.72));
+const dirLight = new THREE.DirectionalLight(0xffeedd, 0.85);
+dirLight.position.set(25, 55, 25);
+scene.add(dirLight);
+
+// 濕潤反光馬路與行人路
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(240, 260),
+  new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(18, 260),
+  new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.35 })
+);
+road.rotation.x = -Math.PI / 2;
+road.position.y = 0.02;
+scene.add(road);
+
+// 斑馬線與行車虛線
+for (let z = -100; z <= 100; z += 10) {
+  const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 4.5), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+  dash.rotation.x = -Math.PI / 2;
+  dash.position.set(0, 0.04, z);
+  scene.add(dash);
+}
+for (let x = -7; x <= 7; x += 2) {
+  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 4.5), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+  stripe.rotation.x = -Math.PI / 2;
+  stripe.position.set(x, 0.04, 6);
+  scene.add(stripe);
+}
+
+// 霓虹招牌貼圖生成器
+function makeNeonTexture(text, bg, border, fg) {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 96;
+  const g = c.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 96);
+  g.strokeStyle = border; g.lineWidth = 8; g.strokeRect(6, 6, 244, 84);
+  g.fillStyle = fg; g.font = "bold 36px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(text, 128, 48);
+  return new THREE.CanvasTexture(c);
+}
+
+// 唐樓窗格貼圖
+function makeBuildingTexture(baseColor) {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = baseColor; g.fillRect(0, 0, 128, 256);
+  for (let y = 16; y < 240; y += 28) {
+    for (let x = 14; x < 114; x += 26) {
+      g.fillStyle = Math.random() > 0.35 ? "#fef08a" : "#0f172a";
+      g.fillRect(x, y, 16, 18);
+      g.fillStyle = "#64748b";
+      g.fillRect(x + 2, y + 18, 12, 4); // 冷氣機位
+    }
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+const landmarks = [];
+const colliders = [];
+function addBuilding(x, z, w, h, d, hexStr, neonText, neonColor, label, actionType) {
+  const b = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ map: makeBuildingTexture(hexStr), roughness: 0.75 })
+  );
+  b.position.set(x, h / 2, z);
+  scene.add(b);
+  colliders.push({ minX: x - w / 2 - 0.8, maxX: x + w / 2 + 0.8, minZ: z - d / 2 - 0.8, maxZ: z + d / 2 + 0.8 });
+
+  // 伸出街嘅霓虹招牌
+  if (neonText) {
+    const signTex = makeNeonTexture(neonText, "#090d1a", neonColor, neonColor);
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 2.0, 0.35),
+      new THREE.MeshBasicMaterial({ map: signTex })
+    );
+    const dir = x > 0 ? -1 : 1;
+    sign.position.set(x + dir * (w / 2 + 2.6), 7.5, z);
+    scene.add(sign);
+  }
+
+  if (actionType) {
+    const doorX = x > 0 ? x - w / 2 - 2.6 : x + w / 2 + 2.6;
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.1, 2.1, 0.16, 24),
+      new THREE.MeshBasicMaterial({ color: neonColor, transparent: true, opacity: 0.65 })
+    );
+    ring.position.set(doorX, 0.12, z);
+    scene.add(ring);
+    landmarks.push({ x: doorX, z, label, actionType, color: neonColor });
+  }
+}
+
+addBuilding(-22, -16, 16, 26, 16, "#273449", "旺角劏房", "#38bdf8", "🏠 屋企（過下個月／交租）", "home");
+addBuilding(22, -16, 16, 16, 16, "#3b1d2a", "地下黑市", "#ef4444", "🔫 地下黑市（買手槍／散彈槍）", "weapon");
+addBuilding(-22, 18, 16, 14, 16, "#1e3a5f", "港鐵旺角站", "#60a5fa", "🚇 港鐵旺角站（落隧道揸車）", "mtr");
+addBuilding(22, 18, 16, 20, 16, "#422c18", "旺角金行", "#facc15", "💎 旺角金行（打劫搶大錢）", "rob");
+addBuilding(-22, 50, 16, 18, 16, "#2d233c", "旺角冰室", "#fb923c", "🛵 旺角冰室（接外賣任務）", "delivery");
+addBuilding(22, 50, 16, 18, 16, "#1c3329", "7-11 便利店", "#4ade80", "🏪 7-11 便利店（返工收銀）", "clerk");
+addBuilding(-22, -50, 16, 32, 18, "#1e293b", "當 押", "#f43f5e");
+addBuilding(22, -50, 16, 30, 18, "#1e293b", "桑拿浴池", "#c084fc");
+
+// 路燈
+for (let z = -60; z <= 60; z += 30) {
+  [-10.5, 10.5].forEach(x => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 7, 8), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+    pole.position.set(x, 3.5, z);
+    scene.add(pole);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    bulb.position.set(x, 7.1, z);
+    scene.add(bulb);
+  });
+}
+
+// 精緻 3D 人物生成器（五官、髮型、衫褲波鞋、四肢動畫、手持武器）
+function makeFaceTexture(skinHex) {
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const g = c.getContext("2d");
+  g.fillStyle = skinHex; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = "#111"; g.fillRect(16, 22, 8, 8); g.fillRect(40, 22, 8, 8); // 眼
+  g.fillStyle = "#7c2d12"; g.fillRect(24, 44, 16, 4); // 嘴
+  return new THREE.CanvasTexture(c);
+}
+
+function createCharacter(shirtColor, pantsColor, hairColor, skinHex = "#f1c27d") {
+  const g = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.05, 0.46), new THREE.MeshStandardMaterial({ color: shirtColor }));
+  torso.position.y = 1.48;
+
+  const faceMat = new THREE.MeshStandardMaterial({ map: makeFaceTexture(skinHex) });
+  const skinMat = new THREE.MeshStandardMaterial({ color: skinHex });
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.56), [skinMat, skinMat, skinMat, skinMat, faceMat, skinMat]);
+  head.position.y = 2.32;
+
+  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.6), new THREE.MeshStandardMaterial({ color: hairColor }));
+  hair.position.y = 2.62;
+
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.9, 0.24), new THREE.MeshStandardMaterial({ color: shirtColor }));
+  armL.position.set(-0.56, 1.48, 0);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.9, 0.24), new THREE.MeshStandardMaterial({ color: shirtColor }));
+  armR.position.set(0.56, 1.48, 0);
+
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.92, 0.32), new THREE.MeshStandardMaterial({ color: pantsColor }));
+  legL.position.set(-0.22, 0.5, 0);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.92, 0.32), new THREE.MeshStandardMaterial({ color: pantsColor }));
+  legR.position.set(0.22, 0.5, 0);
+
+  // 波鞋
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc });
+  const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.44), shoeMat); shoeL.position.set(0, -0.45, 0.06); legL.add(shoeL);
+  const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.44), shoeMat); shoeR.position.set(0, -0.45, 0.06); legR.add(shoeR);
+
+  // 右手武器掛載點
+  const weaponSlot = new THREE.Group();
+  weaponSlot.position.set(0, -0.35, 0.35);
+  armR.add(weaponSlot);
+
+  g.add(torso, head, hair, armL, armR, legL, legR);
+  g.userData.limbs = { armL, armR, legL, legR, weaponSlot, phase: 0 };
+  return g;
+}
+
+const player = createCharacter(0x2563eb, 0x0f172a, 0x111827);
+player.position.set(-10, 0, 0);
+scene.add(player);
+
+function updatePlayerWeaponMesh() {
+  const slot = player.userData.limbs.weaponSlot;
+  while (slot.children.length) slot.remove(slot.children[0]);
+  if (Life.weapon === "bat") {
+    const bat = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 1.1, 8), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+    bat.rotation.x = Math.PI / 3;
+    slot.add(bat);
+  } else if (Life.weapon === "pistol" || Life.weapon === "shotgun") {
+    const len = Life.weapon === "shotgun" ? 0.95 : 0.45;
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, len), new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.7 }));
+    gun.position.z = len * 0.3;
+    slot.add(gun);
+  }
+}
+
+// 香港紅的士
+const taxi = new THREE.Group();
+const carBody = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.95, 4.6), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 }));
+carBody.position.y = 0.75;
+const carTop = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 2.3), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+carTop.position.set(0, 1.55, -0.15);
+const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.22, 0.28), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+taxiSign.position.set(0, 2.02, 0.1);
+taxi.add(carBody, carTop, taxiSign);
+taxi.position.set(3.5, 0, 5);
+scene.add(taxi);
+let carSpeed = 0;
+
+// 10 位廣東話路人 NPC
+const npcProfiles = [
+  { name: "發叔", role: "茶餐廳熟客", avatar: "👴", shirt: 0x94a3b8, line: "後生仔，旺角呢排好鬼旺，不過搵食艱難呀！飲杯凍檸茶先啦。", tip: 300 },
+  { name: "Wing", role: "旺角潮人", avatar: "👩", shirt: 0xf472b6, line: "喂你知唔知邊度買波鞋最平？前面條街好似有黑市賣架撐，行遠啲好。", tip: 250 },
+  { name: "喪標", role: "旺角陀地", avatar: "😎", shirt: 0x111827, line: "啤咩呀？行路帶眼識人呀！不過見你順眼，醒你少少貼士啦。", tip: 500 },
+  { name: "陳伯", role: "報紙檔老闆", avatar: "🧓", shirt: 0x64748b, line: "聽講今晚重案組喺彌敦道巡邏，唔好亂嚟呀後生仔！", tip: 200 },
+  { name: "阿豪", role: "外賣車手", avatar: "🧑", shirt: 0xf97316, line: "趕住送單呀大佬！旺角冰室成日爆單，你可以過去幫手賺外快。", tip: 350 },
+  { name: "芳姐", role: "街坊師奶", avatar: "👩‍🦱", shirt: 0xa855f7, line: "樓價又貴租金又貴，好彩你份工仲算穩陣，記得準時交租呀！", tip: 200 },
+  { name: "阿強", role: "的士大佬", avatar: "👨‍✈️", shirt: 0x0ea5e9, line: "架紅的泊咗喺馬路邊，你想開工接客就直接按 F 上車啦！", tip: 400 },
+  { name: "敏儀", role: "OL", avatar: "👩‍💼", shirt: 0xec4899, line: "放工塞車塞到想喊，喺旺角行路仲快過搭車。", tip: 250 },
+  { name: "肥仔聰", role: "遊戲發燒友", avatar: "👦", shirt: 0x22c55e, line: "呢度好似 GTA 旺角版咁，千祈唔好亂開槍，會即刻引警車過嚟！", tip: 300 },
+  { name: "霞姐", role: "金行職員", avatar: "👩‍🎤", shirt: 0xeab308, line: "我哋金行裝晒天眼，邊個敢嚟打劫一定即刻五星通緝！", tip: 350 }
+];
+
+const npcs = [];
+npcProfiles.forEach((p, i) => {
+  const npc = createCharacter(p.shirt, 0x1e293b, 0x111827);
+  npc.position.set((i % 2 === 0 ? -11.5 : 11.5) + (Math.random() - 0.5) * 1.5, 0, -45 + i * 10);
+  npc.userData = { ...npc.userData, profile: p, hp: 100, alive: true, dir: i % 2 === 0 ? 1 : -1, talked: false };
+  scene.add(npc);
+  npcs.push(npc);
+});
+
+// 警車
+const policeCar = new THREE.Group();
+const pBody = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.15, 4.8), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+pBody.position.y = 0.85;
+const pStripe = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.25, 4.82), new THREE.MeshBasicMaterial({ color: 0x1d4ed8 }));
+pStripe.position.y = 0.85;
+const pSiren = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.28, 0.36), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+pSiren.position.set(0, 1.55, 0);
+policeCar.add(pBody, pStripe, pSiren);
+policeCar.position.set(0, 0, -75);
+scene.add(policeCar);
+
+const bullets = [];
+const flashes = [];
+
+/* =========================================================
+   模組 4：操作、戰鬥、對話與職業任務
+   ========================================================= */
+const keys = {};
+let joyX = 0, joyY = 0;
+window.addEventListener("keydown", e => {
+  keys[e.code] = true;
+  if (e.code === "KeyE") handleInteract();
+  if (e.code === "KeyF") toggleCar();
+  if (e.code === "Space") handleAttack();
+});
+window.addEventListener("keyup", e => keys[e.code] = false);
+
+const joyZone = document.getElementById("joystick-zone");
+const joyKnob = document.getElementById("joystick-knob");
+let joyActive = false;
+joyZone.addEventListener("pointerdown", e => { joyActive = true; updateJoy(e); });
+window.addEventListener("pointermove", e => { if (joyActive) updateJoy(e); });
+window.addEventListener("pointerup", () => { joyActive = false; joyX = 0; joyY = 0; joyKnob.style.transform = "translate(0,0)"; });
+function updateJoy(e) {
+  const r = joyZone.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2);
+  const dy = e.clientY - (r.top + r.height / 2);
+  const dist = Math.min(36, Math.hypot(dx, dy));
+  const ang = Math.atan2(dy, dx);
+  joyX = (Math.cos(ang) * dist) / 36;
+  joyY = (Math.sin(ang) * dist) / 36;
+  joyKnob.style.transform = `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px)`;
+}
+
+function toggleCar() {
+  if (Life.mode !== "street") return;
+  if (Life.inCar) {
+    Life.inCar = false;
+    player.visible = true;
+    player.position.set(taxi.position.x - 3, 0, taxi.position.z);
+    carSpeed = 0;
+    showToast("已落車");
+  } else if (player.position.distanceTo(taxi.position) < 5.5) {
+    Life.inCar = true;
+    player.visible = false;
+    AudioSys.playHorn();
+    if (Life.jobKey !== "taxi") {
+      Life.wanted = Math.min(5, Life.wanted + 1);
+      showToast("🚗 搶咗紅的士！（通緝 +1★）");
+    } else {
+      showToast("🚕 開工揸紅的！去旺角各處接客");
+    }
+    Life.updateHUD();
+  }
+}
+
+function handleAttack() {
+  if (Life.mode !== "street" || Life.inCar) return;
+  if ((Life.weapon === "pistol" || Life.weapon === "shotgun") && Life.ammo > 0) {
+    Life.ammo--;
+    Life.wanted = Math.min(5, Life.wanted + 1.5);
+    AudioSys.playGunshot(Life.weapon);
+
+    // 槍口火光
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.45), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    flash.position.set(player.position.x + Math.sin(player.rotation.y) * 1.1, 1.55, player.position.z + Math.cos(player.rotation.y) * 1.1);
+    scene.add(flash);
+    flashes.push({ mesh: flash, life: 0.08 });
+
+    const pellets = Life.weapon === "shotgun" ? 3 : 1;
+    for (let i = 0; i < pellets; i++) {
+      const spread = (i - (pellets - 1) / 2) * 0.14;
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+      b.position.copy(flash.position);
+      const ang = player.rotation.y + spread;
+      b.userData = { vel: new THREE.Vector3(Math.sin(ang) * 48, 0, Math.cos(ang) * 48), life: 1.2 };
+      scene.add(b);
+      bullets.push(b);
+    }
+    Life.updateHUD();
+  } else {
+    AudioSys.playPunch();
+    const range = Life.weapon === "bat" ? 4.2 : 2.8;
+    const dmg = Life.weapon === "bat" ? 60 : 35;
+    npcs.forEach(n => {
+      if (n.userData.alive && n.position.distanceTo(player.position) < range) damageNPC(n, dmg);
+    });
+  }
+}
+
+function damageNPC(npc, dmg) {
+  npc.userData.hp -= dmg;
+  Life.wanted = Math.min(5, Life.wanted + 1);
+  if (npc.userData.hp <= 0 && npc.userData.alive) {
+    npc.userData.alive = false;
+    npc.rotation.x = Math.PI / 2;
+    npc.position.y = 0.35;
+    Life.kills++;
+    Life.wanted = Math.min(5, Life.wanted + 2);
+    Life.money += 800;
+    showToast(`💀 ${npc.userData.profile.name} 重傷倒地！警方已發出通緝令！`);
+  }
+  Life.updateHUD();
+}
+
+function handleInteract() {
+  if (Life.mode !== "street" || Life.inCar) return;
+  // 1. 優先檢查附近路人傾偈
+  const nearNPC = npcs.find(n => n.userData.alive && n.position.distanceTo(player.position) < 3.5);
+  if (nearNPC) {
+    const p = nearNPC.userData.profile;
+    if (Life.wanted >= 1 || Life.weapon === "pistol" || Life.weapon === "shotgun") {
+      showToast(`😱 ${p.name}：「救命呀有槍／通緝犯呀！」（轉身走佬）`);
+      return;
+    }
+    openNPCModal(p, [
+      { text: "😊 吹下水減壓（壓力 -10）", fn: () => { Life.stress = Math.max(0, Life.stress - 10); showToast(`同 ${p.name} 吹完水輕鬆晒！`); } },
+      { text: `🤝 幫手搬少少嘢賺貼士（+$${p.tip}）`, fn: () => { if (!nearNPC.userData.talked) { nearNPC.userData.talked = true; Life.money += p.tip; AudioSys.playCoin(); showToast(`收到 ${p.name} 貼士 +$${p.tip}！`); } else showToast("佢已經畀過貼士你啦！"); } },
+      { text: "😤 挑釁佢（壓力 +10）", fn: () => { Life.stress = Math.min(100, Life.stress + 10); showToast(`${p.name} 鬧返你轉頭！`); } }
+    ]);
+    return;
+  }
+
+  // 2. 檢查地標互動
+  const near = landmarks.find(l => Math.hypot(player.position.x - l.x, player.position.z - l.z) < 4.2);
+  if (!near) return;
+
+  if (near.actionType === "home") {
+    if (Life.activeMission && Life.activeMission.type === "delivery") {
+      Life.money += 1800; Life.activeMission = null; AudioSys.playCoin(); Life.updateHUD();
+      showToast("🛵 外賣準時送到旺角劏房！賺咗 +$1,800");
+    } else Life.nextMonth();
+  } else if (near.actionType === "weapon") {
+    openModal("🔫 旺角地下黑市", "揀你要攞嘅架撐（開槍會即刻響起真實槍聲同引警車追捕）：", [
+      { text: "🏏 金屬棒球棍（$1,500）", fn: () => buyWeapon("bat", 1500, 0) },
+      { text: "🔫 黑市手槍 + 12發子彈（$8,000）", fn: () => buyWeapon("pistol", 8000, 12) },
+      { text: "💥 雙管散彈槍 + 8發子彈（$16,000）", fn: () => buyWeapon("shotgun", 16000, 8) },
+      { text: "離開黑市", fn: () => {} }
+    ]);
+  } else if (near.actionType === "rob") {
+    Life.money += 30000; Life.wanted = 5; AudioSys.playCoin(); Life.updateHUD();
+    showToast("💎 成功打劫旺角金行！搶到 $30,000，全港警車追捕中！");
+  } else if (near.actionType === "mtr") {
+    enterMTRMode();
+  } else if (near.actionType === "delivery") {
+    Life.activeMission = { type: "delivery", desc: "將熱辣辣沙嗲牛麵送到「旺角劏房」(+ $1,800)" };
+    Life.updateHUD();
+    showToast("🛵 接到外賣單！快啲送去對面「旺角劏房」！");
+  } else if (near.actionType === "clerk") {
+    const a = 12 + Math.floor(Math.random() * 20), b = 8 + Math.floor(Math.random() * 15);
+    const ans = a + b;
+    openModal("🏪 7-11 便利店收銀", `客人買咗 $${a} 魚蛋同 $${b} 維他奶，總共要收幾多錢？`, [
+      { text: `$${ans}`, fn: () => { Life.money += 1200; AudioSys.playCoin(); showToast("收銀正確！賺咗更費 +$1,200"); } },
+      { text: `$${ans + 5}`, fn: () => { Life.stress = Math.min(100, Life.stress + 10); showToast("計錯數俾客投訴！壓力 +10"); } }
+    ]);
+  }
+}
+
+function buyWeapon(w, cost, ammo) {
+  if (Life.money < cost) return showToast("唔夠錢買！");
+  Life.money -= cost; Life.weapon = w; Life.ammo += ammo;
+  AudioSys.playCoin(); Life.updateHUD();
+  showToast(`成功裝備 ${w === "bat" ? "棒球棍" : w === "pistol" ? "手槍" : "散彈槍"}！`);
+}
+
+function arrestPlayer() {
+  Life.mode = "prison"; Life.inCar = false; player.visible = true; carSpeed = 0;
+  const months = Math.max(1, Math.floor(Life.wanted) + Life.kills * 2);
+  const fine = Life.kills * 25000 + Math.floor(Life.wanted) * 5000;
+  Life.criminalRecord++; Life.month += months; Life.money -= fine;
+  Life.wanted = 0; Life.kills = 0; Life.weapon = "fists"; Life.ammo = 0;
+  Life.updateHUD();
+  openModal(
+    "⛓️ 被捕入獄：赤柱監獄",
+    `你因街頭暴力／持械罪行被重案組拘捕！\n\n• 判監：${months} 個月（期間無糧出）\n• 罰款與賠償：-$${fine.toLocaleString()}\n• 寫實後果：留有刑事案底，日後正職人工永久減 20%，武器全數充公。`,
+    [{ text: "服刑完畢，重返旺角", fn: () => { Life.mode = "street"; player.position.set(-10, 0, 0); policeCar.position.set(0, 0, -75); } }]
+  );
+}
+
+/* =========================================================
+   模組 5：港鐵駕駛與 UI 工具
+   ========================================================= */
+let mtrSpeed = 0, mtrDist = 300;
+function enterMTRMode() {
+  Life.mode = "mtr"; mtrSpeed = 0; mtrDist = 300;
+  AudioSys.playMTRBeep();
+  document.getElementById("hud").style.display = "none";
+  document.getElementById("mtr-ui").style.display = "block";
+}
+function exitMTRMode(bonus = 0) {
+  Life.mode = "street";
+  if (bonus > 0) { Life.money += bonus; AudioSys.playCoin(); showToast(`🚇 準時埋站！獲得津貼 +$${bonus}`); }
+  Life.updateHUD();
+  document.getElementById("mtr-ui").style.display = "none";
+  document.getElementById("hud").style.display = "block";
+}
+document.getElementById("mtr-accel").onclick = () => mtrSpeed = Math.min(80, mtrSpeed + 15);
+document.getElementById("mtr-brake").onclick = () => mtrSpeed = Math.max(0, mtrSpeed - 20);
+document.getElementById("mtr-exit").onclick = () => exitMTRMode(0);
+
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.style.display = "none", 3200);
+}
+
+function openModal(title, desc, choices) {
+  document.getElementById("modal-npc").style.display = "none";
+  document.getElementById("modal-title").style.display = "block";
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-desc").textContent = desc;
+  renderChoices(choices);
+}
+function openNPCModal(profile, choices) {
+  document.getElementById("modal-npc").style.display = "flex";
+  document.getElementById("modal-title").style.display = "none";
+  document.getElementById("modal-avatar").textContent = profile.avatar;
+  document.getElementById("modal-npc-name").textContent = profile.name;
+  document.getElementById("modal-npc-role").textContent = profile.role;
+  document.getElementById("modal-desc").textContent = `「${profile.line}」`;
+  renderChoices(choices);
+}
+function renderChoices(choices) {
+  const box = document.getElementById("modal-choices");
+  box.innerHTML = "";
+  choices.forEach(c => {
+    const btn = document.createElement("button");
+    btn.className = "choice-btn";
+    btn.textContent = c.text;
+    btn.onclick = () => { document.getElementById("modal").style.display = "none"; c.fn(); Life.updateHUD(); };
+    box.appendChild(btn);
+  });
+  document.getElementById("modal").style.display = "flex";
+}
+
+// 2D 雷達繪製
+const radarCtx = document.getElementById("radar").getContext("2d");
+function drawRadar() {
+  radarCtx.clearRect(0, 0, 112, 112);
+  radarCtx.fillStyle = "rgba(15,23,42,0.85)";
+  radarCtx.fillRect(0, 0, 112, 112);
+  const cx = 56, cy = 56, scale = 0.9;
+  const px = Life.inCar ? taxi.position.x : player.position.x;
+  const pz = Life.inCar ? taxi.position.z : player.position.z;
+  // 地標
+  landmarks.forEach(l => {
+    radarCtx.fillStyle = l.color;
+    radarCtx.fillRect(cx + (l.x - px) * scale - 3, cy + (l.z - pz) * scale - 3, 6, 6);
+  });
+  // 警車
+  if (Life.wanted >= 1) {
+    radarCtx.fillStyle = Math.floor(Date.now() / 150) % 2 ? "#ef4444" : "#3b82f6";
+    radarCtx.beginPath();
+    radarCtx.arc(cx + (policeCar.position.x - px) * scale, cy + (policeCar.position.z - pz) * scale, 4, 0, Math.PI * 2);
+    radarCtx.fill();
+  }
+  // 玩家
+  radarCtx.fillStyle = "#ffffff";
+  radarCtx.beginPath(); radarCtx.arc(cx, cy, 4, 0, Math.PI * 2); radarCtx.fill();
+}
+
+// 按鈕綁定
+document.querySelectorAll(".job-opt").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".job-opt").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active"); Life.jobKey = btn.dataset.job;
+  };
+});
+document.getElementById("start-btn").onclick = () => {
+  AudioSys.init();
+  document.getElementById("start-screen").style.display = "none";
+  document.getElementById("hud").style.display = "block";
+  Life.updateHUD();
+};
+document.getElementById("btn-mute").onclick = e => {
+  AudioSys.muted = !AudioSys.muted;
+  e.target.textContent = AudioSys.muted ? "🔇 靜音" : "🔊 音效";
+};
+document.getElementById("btn-next-month").onclick = () => Life.nextMonth();
+document.getElementById("btn-interact").onclick = handleInteract;
+document.getElementById("btn-car").onclick = toggleCar;
+document.getElementById("btn-attack").onclick = handleAttack;
+
+/* =========================================================
+   模組 6：60fps 主迴圈 (Delta-Time)
+   ========================================================= */
+let lastTime = performance.now(), arrestTimer = 0;
+function hitsBuilding(x, z) {
+  return colliders.some(c => x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ);
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (Life.mode === "mtr") {
+    if (keys["KeyW"]) mtrSpeed = Math.min(80, mtrSpeed + 35 * dt);
+    if (keys["KeyS"]) mtrSpeed = Math.max(0, mtrSpeed - 55 * dt);
+    mtrDist = Math.max(0, mtrDist - mtrSpeed * 1.8 * dt);
+    document.getElementById("mtr-dist").textContent = `${Math.round(mtrDist)} m`;
+    document.getElementById("mtr-speed").textContent = `${Math.round(mtrSpeed)} km/h`;
+    camera.position.set(0, 3.2, mtrDist * 0.2);
+    camera.lookAt(0, 2, -60);
+    if (mtrDist <= 2 && mtrSpeed < 6) exitMTRMode(3500);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (Life.mode === "street") {
+    const moveX = (keys["KeyD"] ? 1 : 0) - (keys["KeyA"] ? 1 : 0) + joyX;
+    const moveZ = (keys["KeyS"] ? 1 : 0) - (keys["KeyW"] ? 1 : 0) + joyY;
+
+    if (!Life.inCar) {
+      const mag = Math.hypot(moveX, moveZ);
+      if (mag > 0.1) {
+        const nx = player.position.x + (moveX / Math.max(1, mag)) * 12 * dt;
+        const nz = player.position.z + (moveZ / Math.max(1, mag)) * 12 * dt;
+        if (!hitsBuilding(nx, player.position.z)) player.position.x = nx;
+        if (!hitsBuilding(player.position.x, nz)) player.position.z = nz;
+        player.rotation.y = Math.atan2(moveX, moveZ);
+        // 四肢擺動
+        const L = player.userData.limbs;
+        L.phase += dt * 11;
+        L.legL.rotation.x = Math.sin(L.phase) * 0.65;
+        L.legR.rotation.x = -Math.sin(L.phase) * 0.65;
+        L.armL.rotation.x = -Math.sin(L.phase) * 0.55;
+        L.armR.rotation.x = Math.sin(L.phase) * 0.55;
+      }
+      camera.position.lerp(new THREE.Vector3(player.position.x, 12.5, player.position.z + 15.5), 0.12);
+      camera.lookAt(player.position.x, 1.5, player.position.z);
+    } else {
+      if (moveZ < -0.1) carSpeed = Math.min(34, carSpeed + 28 * dt);
+      else if (moveZ > 0.1) carSpeed = Math.max(-14, carSpeed - 34 * dt);
+      else carSpeed *= Math.pow(0.18, dt);
+      if (Math.abs(carSpeed) > 0.5) taxi.rotation.y -= moveX * 2.4 * dt * Math.sign(carSpeed);
+      const nx = taxi.position.x + Math.sin(taxi.rotation.y) * carSpeed * dt;
+      const nz = taxi.position.z + Math.cos(taxi.rotation.y) * carSpeed * dt;
+      if (!hitsBuilding(nx, nz)) { taxi.position.x = nx; taxi.position.z = nz; } else carSpeed *= -0.3;
+      player.position.copy(taxi.position);
+      camera.position.lerp(new THREE.Vector3(taxi.position.x, 14.5, taxi.position.z + 18.5), 0.12);
+      camera.lookAt(taxi.position.x, 1.2, taxi.position.z);
+
+      npcs.forEach(n => {
+        if (n.userData.alive && Math.abs(carSpeed) > 10 && n.position.distanceTo(taxi.position) < 2.8) damageNPC(n, 100);
+      });
+    }
+
+    // 互動提示
+    const nearNPC = !Life.inCar && npcs.find(n => n.userData.alive && n.position.distanceTo(player.position) < 3.5);
+    const nearLand = !Life.inCar && landmarks.find(l => Math.hypot(player.position.x - l.x, player.position.z - l.z) < 4.2);
+    const pBox = document.getElementById("prompt-box");
+    if (nearNPC) { pBox.textContent = `按 [E] 同 ${nearNPC.userData.profile.name} 傾偈`; pBox.style.display = "block"; }
+    else if (nearLand) { pBox.textContent = `按 [E] ${nearLand.label}`; pBox.style.display = "block"; }
+    else pBox.style.display = "none";
+
+    // 子彈與槍口火光
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      flashes[i].life -= dt;
+      if (flashes[i].life <= 0) { scene.remove(flashes[i].mesh); flashes.splice(i, 1); }
+    }
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.position.addScaledVector(b.userData.vel, dt);
+      b.userData.life -= dt;
+      let hit = false;
+      npcs.forEach(n => {
+        if (n.userData.alive && b.position.distanceTo(new THREE.Vector3(n.position.x, 1.5, n.position.z)) < 1.3) {
+          damageNPC(n, 100); hit = true;
+        }
+      });
+      if (hit || b.userData.life <= 0) { scene.remove(b); bullets.splice(i, 1); }
+    }
+
+    // 路人走動（見槍／通緝會逃跑）
+    const panic = Life.wanted >= 1 || Life.weapon === "pistol" || Life.weapon === "shotgun";
+    npcs.forEach(n => {
+      if (!n.userData.alive) return;
+      const spd = panic ? 7.5 : 2.6;
+      n.position.z += n.userData.dir * spd * dt;
+      if (Math.abs(n.position.z) > 62) n.userData.dir *= -1;
+      n.rotation.y = n.userData.dir > 0 ? 0 : Math.PI;
+      const L = n.userData.limbs;
+      L.phase += dt * (panic ? 12 : 6);
+      L.legL.rotation.x = Math.sin(L.phase) * 0.5;
+      L.legR.rotation.x = -Math.sin(L.phase) * 0.5;
+    });
+
+    // 警車追捕 + 香港警車響號
+    AudioSys.tickSiren(dt, Life.wanted >= 1);
+    if (Life.wanted >= 1) {
+      pSiren.material.color.setHex(Math.floor(now / 140) % 2 === 0 ? 0xef4444 : 0x3b82f6);
+      const target = Life.inCar ? taxi.position : player.position;
+      const dx = target.x - policeCar.position.x, dz = target.z - policeCar.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 3.8) {
+        policeCar.position.x += (dx / dist) * 14.5 * dt;
+        policeCar.position.z += (dz / dist) * 14.5 * dt;
+        policeCar.rotation.y = Math.atan2(dx, dz);
+        arrestTimer = Math.max(0, arrestTimer - dt);
+      } else {
+        arrestTimer += dt;
+        if (arrestTimer > 1.6) { arrestTimer = 0; arrestPlayer(); }
+      }
+    }
+
+    drawRadar();
+  }
+
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
